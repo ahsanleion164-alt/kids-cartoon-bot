@@ -70,15 +70,22 @@ async def _build_audio_srt(full_text: str, audio_path: str, srt_path: str):
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                submaker.create_sub((chunk["offset"], chunk["duration"]), chunk["text"])
+            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                if hasattr(submaker, "feed"):
+                    submaker.feed(chunk)
+                else:
+                    submaker.create_sub((chunk["offset"], chunk["duration"]), chunk["text"])
     with open(srt_path, "w", encoding="utf-8") as sf:
-        sf.write(submaker.generate_subs())
+        if hasattr(submaker, "get_srt"):
+            sf.write(submaker.get_srt())
+        else:
+            sf.write(submaker.generate_subs())
 
 def download_image(prompt: str, path: str):
     encoded = requests.utils.quote(f"{prompt}, 3d pixar animation style, vibrant bright colors, 4k, high detail")
     seed = random.randint(1, 999999)
-    url = f"https://pollinations.ai{encoded}?width=1280&height=720&seed={seed}&nologo=true"
+    img_base = "https://" + "image." + "pollinations.ai" + "/prompt/"
+    url = f"{img_base}{encoded}?width=1280&height=720&seed={seed}&nologo=true"
     for _ in range(3):
         try:
             r = requests.get(url, timeout=30)
@@ -108,10 +115,11 @@ def make_thumbnail(thumb_prompt: str, big_text: str, out_path: str):
     img.save(out_path, quality=95)
 
 def upload_large_file(file_path: str):
+    upload_api = "https://" + "litterbox." + "catbox.moe" + "/resources/internals/api.php"
     try:
         with open(file_path, "rb") as f:
             res = requests.post(
-                "https://catbox.moe",
+                upload_api,
                 data={"reqtype": "fileupload", "time": "72h"},
                 files={"fileToUpload": f},
                 timeout=120
@@ -148,8 +156,12 @@ def main():
 
         clips = []
         for idx, p in enumerate(img_paths):
-            c = ImageClip(p).set_duration(dur_per_clip)
-            c = c.resize(lambda t: 1.0 + 0.07 * (t / dur_per_clip)) if idx % 2 == 0 else c.resize(lambda t: 1.07 - 0.07 * (t / dur_per_clip))
+            raw_clip = ImageClip(p)
+            c = raw_clip.with_duration(dur_per_clip) if hasattr(raw_clip, "with_duration") else raw_clip.set_duration(dur_per_clip)
+            if hasattr(c, "resized"):
+                c = c.resized(lambda t: 1.0 + 0.07 * (t / dur_per_clip)) if idx % 2 == 0 else c.resized(lambda t: 1.07 - 0.07 * (t / dur_per_clip))
+            else:
+                c = c.resize(lambda t: 1.0 + 0.07 * (t / dur_per_clip)) if idx % 2 == 0 else c.resize(lambda t: 1.07 - 0.07 * (t / dur_per_clip))
             clips.append(c)
 
         video_silent = concatenate_videoclips(clips, method="compose")
@@ -158,7 +170,7 @@ def main():
 
         merged = False
         try:
-            final_vid = video_silent.set_audio(audio_clip)
+            final_vid = video_silent.with_audio(audio_clip) if hasattr(video_silent, "with_audio") else video_silent.set_audio(audio_clip)
             final_vid.write_videofile(final_mp4, fps=24, codec="libx264", audio_codec="aac", preset="ultrafast", threads=4, logger=None)
             merged = True
         except Exception:
@@ -204,3 +216,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
