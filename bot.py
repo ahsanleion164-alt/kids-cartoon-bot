@@ -21,7 +21,8 @@ def run_web():
     app.run(host="0.0.0.0", port=port)
 
 def trigger_github_worker(chat_id: str, user_prompt: str):
-    url = f"https://github.com{GITHUB_REPO}/actions/workflows/make_cartoon.yml/dispatches"
+    base_api = "https://" + "api." + "github.com" + "/repos/"
+    url = f"{base_api}{GITHUB_REPO}/actions/workflows/make_cartoon.yml/dispatches"
     headers = {
         "Authorization": f"Bearer {GITHUB_TOKEN}",
         "Accept": "application/vnd.github.v3+json"
