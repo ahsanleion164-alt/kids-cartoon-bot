@@ -1,8 +1,4 @@
 pyTelegramBotAPI
-flask
-requests
-google-genai
 edge-tts
-moviepy
-Pillow
-pydantic
+flask
+
